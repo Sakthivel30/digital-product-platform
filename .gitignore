@@ -1,0 +1,46 @@
+# Build output
+**/bin/
+**/obj/
+**/dist/
+**/dist-ssr/
+
+# .NET user state
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+
+# Private file storage (local provider)
+**/App_Data/
+**/Uploads/
+**/private-storage/
+
+# Environment and secrets
+.env
+.env.local
+.env.*.local
+backend/appsettings.Production.json
+*.pfx
+*.key
+
+# Logs
+**/logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+
+# Frontend
+**/node_modules/
+**/.vite/
+
+# Tooling / OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
