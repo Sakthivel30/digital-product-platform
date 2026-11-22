@@ -76,6 +76,7 @@ public class AppDbContext : DbContext
             entity.Property(p => p.UPITransactionId).HasMaxLength(64).IsRequired();
             entity.Property(p => p.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
             entity.Property(p => p.AdminRemarks).HasMaxLength(1000);
+            entity.Property(p => p.CustomerPhone).HasMaxLength(20);
             entity.HasIndex(p => p.OrderId).IsUnique();
             entity.HasIndex(p => p.UPITransactionId).IsUnique()
                 .HasFilter("\"UPITransactionId\" IS NOT NULL");

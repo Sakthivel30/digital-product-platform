@@ -54,9 +54,9 @@ export function AppShell({ navItems, workspaceLabel, children }: AppShellProps) 
   const sidebarContent = (
     <div className="flex h-full flex-col">
       <div className="flex h-16 items-center px-5">
-        <Link to="/" className="rounded-xl" aria-label="PageVault storefront">
+        <div className="rounded-xl" aria-label="PageVault">
           <BrandLogo />
-        </Link>
+        </div>
       </div>
 
       <div className="px-5 pb-4 pt-2">
@@ -132,9 +132,9 @@ export function AppShell({ navItems, workspaceLabel, children }: AppShellProps) 
       </aside>
 
       <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur lg:hidden">
-        <Link to="/" className="rounded-xl" aria-label="PageVault storefront">
+        <div className="rounded-xl" aria-label="PageVault">
           <BrandLogo />
-        </Link>
+        </div>
         <button
           type="button"
           onClick={() => setMobileOpen(true)}

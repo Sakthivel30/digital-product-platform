@@ -47,13 +47,6 @@ public class AdminProductsController : ControllerBase
         return Ok(await _productService.UpdateAsync(id, request, ct));
     }
 
-    [HttpDelete("{id:guid}")]
-    public async Task<IActionResult> ArchiveProduct(Guid id, CancellationToken ct)
-    {
-        await _productService.ArchiveAsync(id, ct);
-        return NoContent();
-    }
-
     [HttpPost("{id:guid}/publish")]
     public async Task<ActionResult<ProductDto>> Publish(Guid id, CancellationToken ct)
     {

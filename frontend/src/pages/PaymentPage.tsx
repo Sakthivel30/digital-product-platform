@@ -43,6 +43,8 @@ export function PaymentPage() {
   const [transactionId, setTransactionId] = useState('');
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!orderId) {
@@ -150,6 +152,15 @@ export function PaymentPage() {
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setSubmitError(null);
+
+    if (!confirmed) {
+      const message = 'Please tick the confirmation checkbox to confirm that you have completed the payment.';
+      setConfirmError(message);
+      showToast(message, 'error');
+      return;
+    }
+
+    setConfirmError(null);
     const cleaned = transactionId.trim();
 
     if (!transactionPattern.test(cleaned)) {
@@ -160,7 +171,7 @@ export function PaymentPage() {
     setSubmitting(true);
 
     try {
-      await paymentService.submit(order.id, cleaned);
+      await paymentService.submit(order.id, cleaned, true);
       showToast('Payment submitted. Awaiting manual verification.', 'success');
       navigate(`/payment-status/${order.id}`, { replace: true });
     } catch (caught) {
@@ -168,6 +179,12 @@ export function PaymentPage() {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleShowQr = () => {
+    const message = 'Please tick the confirmation checkbox first to see the payment QR code.';
+    setConfirmError(message);
+    showToast(message, 'error');
   };
 
   const hasQr = Boolean(qrUrl);
@@ -209,13 +226,62 @@ export function PaymentPage() {
                 </div>
               </div>
               <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-700 ring-1 ring-inset ring-amber-200">
-                Awaiting verification
+                Manual verification
               </span>
+            </div>
+
+            <div className="mt-5 rounded-xl border border-brand-200 bg-brand-50/50 px-4 py-3.5">
+              <label htmlFor="confirm-payment" className="flex cursor-pointer items-start gap-3">
+                <input
+                  id="confirm-payment"
+                  type="checkbox"
+                  checked={confirmed}
+                  onChange={(event) => {
+                    setConfirmed(event.target.checked);
+                    if (event.target.checked) setConfirmError(null);
+                  }}
+                  className="mt-0.5 size-4 shrink-0 accent-brand-600"
+                />
+                <span className="text-xs leading-5 text-brand-950">
+                  <span className="font-semibold">Mandatory confirmation: </span>
+                  I have paid {formatCurrency(order.amount)}
+                  {settings?.upiId ? (
+                    <>
+                      {' '}
+                      to <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px] text-brand-900">{settings.upiId}</code>{' '}
+                    </>
+                  ) : (
+                    " to the store's UPI ID "
+                  )}
+                  and the transaction reference I submit below is genuine.
+                </span>
+              </label>
+              {confirmError ? (
+                <p role="alert" className="mt-2 flex items-start gap-1.5 text-[11px] font-medium leading-5 text-rose-600">
+                  <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                  {confirmError}
+                </p>
+              ) : null}
             </div>
 
             <div className="mt-5 grid gap-5 sm:grid-cols-[220px_1fr] sm:items-start">
               <div className="mx-auto w-full max-w-[220px]">
-                {qrLoading ? (
+                {!confirmed ? (
+                  <div className="flex aspect-square flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center">
+                    <QrCode className="size-8 text-slate-400" aria-hidden="true" />
+                    <p className="mt-2 text-xs font-semibold text-slate-700">QR code locked</p>
+                    <p className="mt-1 text-[10px] leading-4 text-slate-500">
+                      Tick the confirmation above to reveal the payment QR.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleShowQr}
+                      className="mt-3 text-[10px] font-semibold text-brand-700 underline underline-offset-2"
+                    >
+                      Show QR code
+                    </button>
+                  </div>
+                ) : qrLoading ? (
                   <div className="flex aspect-square items-center justify-center rounded-2xl border border-slate-200 bg-slate-50">
                     <div className="size-8 animate-spin rounded-full border-2 border-brand-200 border-t-brand-600" />
                   </div>

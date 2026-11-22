@@ -94,7 +94,10 @@ public partial class PaymentService : IPaymentService
             Amount = order.Amount,
             UPITransactionId = transactionId,
             Status = PaymentStatus.Pending,
-            SubmittedAt = DateTime.UtcNow
+            SubmittedAt = DateTime.UtcNow,
+            CustomerConfirmedPayment = request.CustomerConfirmedPayment,
+            CustomerConfirmedAt = request.CustomerConfirmedPayment ? DateTime.UtcNow : null,
+            CustomerPhone = (request.CustomerPhone ?? string.Empty).Trim()
         };
 
         _db.Payments.Add(payment);
@@ -306,5 +309,8 @@ public partial class PaymentService : IPaymentService
             payment.SubmittedAt,
             payment.VerifiedAt,
             payment.VerifiedBy,
-            payment.AdminRemarks);
+            payment.AdminRemarks,
+            payment.CustomerConfirmedPayment,
+            payment.CustomerConfirmedAt,
+            payment.CustomerPhone);
 }

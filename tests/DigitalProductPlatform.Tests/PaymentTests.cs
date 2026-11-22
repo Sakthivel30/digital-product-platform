@@ -17,6 +17,45 @@ public class PaymentTests : ApiTestBase
         Assert.Equal(context.Order.Id, context.Payment.OrderId);
         Assert.Equal(context.Order.OrderNumber, context.Payment.OrderNumber);
         Assert.False(string.IsNullOrWhiteSpace(context.Payment.UPITransactionId));
+        Assert.True(context.Payment.CustomerConfirmedPayment);
+        Assert.NotNull(context.Payment.CustomerConfirmedAt);
+        Assert.Equal("9876543210", context.Payment.CustomerPhone);
+    }
+
+    [Fact]
+    public async Task SubmitPayment_WithoutCustomerConfirmation_ReturnsBadRequest()
+    {
+        var adminToken = await GetAdminTokenAsync();
+        var product = await CreateProductAsync(adminToken, publish: true);
+        var customerToken = await RegisterCustomerAsync();
+        var order = await CreateOrderAsync(customerToken, product.Id);
+
+        var response = await SendAsync(HttpMethod.Post, "/api/payments/submit", customerToken, new
+        {
+            orderId = order.Id,
+            upiTransactionId = NewTransactionId(),
+            customerPhone = "9876543210"
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task SubmitPayment_WithoutPhoneNumber_ReturnsBadRequest()
+    {
+        var adminToken = await GetAdminTokenAsync();
+        var product = await CreateProductAsync(adminToken, publish: true);
+        var customerToken = await RegisterCustomerAsync();
+        var order = await CreateOrderAsync(customerToken, product.Id);
+
+        var response = await SendAsync(HttpMethod.Post, "/api/payments/submit", customerToken, new
+        {
+            orderId = order.Id,
+            upiTransactionId = NewTransactionId(),
+            customerConfirmedPayment = true
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]
@@ -30,7 +69,9 @@ public class PaymentTests : ApiTestBase
         var response = await SendAsync(HttpMethod.Post, "/api/payments/submit", customerToken, new
         {
             orderId = order.Id,
-            upiTransactionId = "abc"
+            upiTransactionId = "abc",
+            customerConfirmedPayment = true,
+            customerPhone = "9876543210"
         });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -52,7 +93,9 @@ public class PaymentTests : ApiTestBase
         var response = await SendAsync(HttpMethod.Post, "/api/payments/submit", secondToken, new
         {
             orderId = secondOrder.Id,
-            upiTransactionId = transactionId.ToLowerInvariant()
+            upiTransactionId = transactionId.ToLowerInvariant(),
+            customerConfirmedPayment = true,
+            customerPhone = "9876543210"
         });
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
@@ -70,7 +113,9 @@ public class PaymentTests : ApiTestBase
         var response = await SendAsync(HttpMethod.Post, "/api/payments/submit", attackerToken, new
         {
             orderId = order.Id,
-            upiTransactionId = NewTransactionId()
+            upiTransactionId = NewTransactionId(),
+            customerConfirmedPayment = true,
+            customerPhone = "9876543210"
         });
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
@@ -142,7 +187,9 @@ public class PaymentTests : ApiTestBase
         var resubmit = await SendAsync(HttpMethod.Post, "/api/payments/submit", context.CustomerToken, new
         {
             orderId = context.Order.Id,
-            upiTransactionId = NewTransactionId()
+            upiTransactionId = NewTransactionId(),
+            customerConfirmedPayment = true,
+            customerPhone = "9876543210"
         });
         Assert.Equal(HttpStatusCode.Conflict, resubmit.StatusCode);
     }

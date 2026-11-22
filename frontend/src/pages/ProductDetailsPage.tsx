@@ -18,6 +18,7 @@ import { Alert } from '../components/ui/Feedback';
 import { useAsyncData } from '../hooks/useAsyncData';
 import { useAuth } from '../hooks/useAuth';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { usePayNow } from '../hooks/usePayNow';
 import { productService } from '../services/products';
 import type { AccessCheck } from '../types';
 import { formatCurrency, formatDate, parseLines } from '../utils/format';
@@ -26,6 +27,7 @@ export function ProductDetailsPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const payNow = usePayNow();
   const { data: product, loading, error, reload } = useAsyncData(
     () => (id ? productService.get(id) : Promise.reject(new Error('Missing guide id.'))),
     [id],
@@ -105,14 +107,7 @@ export function ProductDetailsPage() {
       return;
     }
 
-    if (!user) {
-      navigate('/login', {
-        state: { from: { pathname: `/checkout/${product.id}`, search: '' } },
-      });
-      return;
-    }
-
-    navigate(`/checkout/${product.id}`);
+    payNow(product.id);
   };
 
   return (
@@ -203,14 +198,14 @@ export function ProductDetailsPage() {
                 </p>
               </div>
               <Button size="lg" onClick={startPurchase} className="shrink-0">
-                {hasAccess ? 'Read your guide' : 'Get this guide'}
+                {hasAccess ? 'Read your guide' : `Pay ${formatCurrency(product.price)}`}
                 <ArrowRight className="size-4" aria-hidden="true" />
               </Button>
             </div>
 
             {!user ? (
               <p className="mt-3 text-[11px] text-slate-400">
-                You will be asked to sign in or create an account before checkout.
+                Sign in is required. After signing in, your payment QR opens automatically.
               </p>
             ) : null}
           </div>

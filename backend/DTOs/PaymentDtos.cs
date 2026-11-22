@@ -17,7 +17,10 @@ public record PaymentDto(
     DateTime SubmittedAt,
     DateTime? VerifiedAt,
     Guid? VerifiedBy,
-    string? AdminRemarks);
+    string? AdminRemarks,
+    bool CustomerConfirmedPayment,
+    DateTime? CustomerConfirmedAt,
+    string? CustomerPhone);
 
 public class SubmitPaymentRequest
 {
@@ -27,6 +30,14 @@ public class SubmitPaymentRequest
     [Required(ErrorMessage = "UPI transaction ID is required.")]
     [StringLength(64, MinimumLength = 6, ErrorMessage = "Enter a valid UPI transaction / reference ID.")]
     public string UPITransactionId { get; set; } = string.Empty;
+
+    [Range(typeof(bool), "true", "true", ErrorMessage = "Please confirm that you have completed the payment.")]
+    public bool CustomerConfirmedPayment { get; set; }
+
+    [Required(ErrorMessage = "Customer phone number is required.")]
+    [RegularExpression(@"^\+?[0-9]{10,13}$", ErrorMessage = "Enter a valid phone number.")]
+    [StringLength(15)]
+    public string CustomerPhone { get; set; } = string.Empty;
 }
 
 public class ApprovePaymentRequest

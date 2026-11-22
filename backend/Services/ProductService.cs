@@ -17,7 +17,6 @@ public interface IProductService
     Task<ProductDto> UpdateAsync(Guid id, UpdateProductRequest request, CancellationToken ct = default);
     Task<ProductDto> PublishAsync(Guid id, CancellationToken ct = default);
     Task<ProductDto> UnpublishAsync(Guid id, CancellationToken ct = default);
-    Task ArchiveAsync(Guid id, CancellationToken ct = default);
     Task<ProductDto> UploadPdfAsync(Guid id, IFormFile file, CancellationToken ct = default);
     Task<ProductDto> UploadCoverAsync(Guid id, IFormFile file, CancellationToken ct = default);
     Task<StoredFile> GetCoverAsync(Guid id, bool isAdmin, CancellationToken ct = default);
@@ -138,11 +137,6 @@ public class ProductService : IProductService
             throw ApiException.Unprocessable("Upload the product PDF before publishing.");
         }
 
-        if (product.Status == ProductStatus.Archived)
-        {
-            throw ApiException.Unprocessable("Archived products cannot be published.");
-        }
-
         product.Status = ProductStatus.Published;
         product.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
@@ -154,25 +148,10 @@ public class ProductService : IProductService
         var product = await _db.Products.FirstOrDefaultAsync(p => p.Id == id, ct)
                       ?? throw ApiException.NotFound("Product not found.");
 
-        if (product.Status == ProductStatus.Archived)
-        {
-            throw ApiException.Unprocessable("Archived products cannot be unpublished.");
-        }
-
         product.Status = ProductStatus.Draft;
         product.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
         return Map(product);
-    }
-
-    public async Task ArchiveAsync(Guid id, CancellationToken ct = default)
-    {
-        var product = await _db.Products.FirstOrDefaultAsync(p => p.Id == id, ct)
-                      ?? throw ApiException.NotFound("Product not found.");
-
-        product.Status = ProductStatus.Archived;
-        product.UpdatedAt = DateTime.UtcNow;
-        await _db.SaveChangesAsync(ct);
     }
 
     public async Task<ProductDto> UploadPdfAsync(Guid id, IFormFile file, CancellationToken ct = default)

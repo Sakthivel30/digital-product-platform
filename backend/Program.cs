@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -28,6 +29,8 @@ if (string.IsNullOrWhiteSpace(connectionString))
         "ConnectionStrings:DefaultConnection is not configured. " +
         "Set the ConnectionStrings__DefaultConnection environment variable.");
 }
+
+connectionString = NormalizePostgresConnectionString(connectionString);
 
 var jwtSettings = builder.Configuration.GetSection("Jwt").Get<JwtSettings>() ?? new JwtSettings();
 if (string.IsNullOrWhiteSpace(jwtSettings.Key) || Encoding.UTF8.GetByteCount(jwtSettings.Key) < 32)
@@ -52,9 +55,14 @@ builder.Services.Configure<AdminUserSettings>(builder.Configuration.GetSection("
 builder.Services.Configure<RateLimitSettings>(builder.Configuration.GetSection("RateLimiting"));
 
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlServer(connectionString, sqlServer => sqlServer.EnableRetryOnFailure(3)));
+    options.UseNpgsql(connectionString, npgsql => npgsql.EnableRetryOnFailure(3)));
 
-if (storageSettings.Provider.Equals("AzureBlob", StringComparison.OrdinalIgnoreCase) ||
+if (storageSettings.Provider.Equals("R2", StringComparison.OrdinalIgnoreCase) ||
+    storageSettings.Provider.Equals("CloudflareR2", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddSingleton<IFileStorage>(_ => new R2FileStorage(storageSettings));
+}
+else if (storageSettings.Provider.Equals("AzureBlob", StringComparison.OrdinalIgnoreCase) ||
     !string.IsNullOrWhiteSpace(storageSettings.ConnectionString))
 {
     builder.Services.AddSingleton<IFileStorage>(_ => new AzureBlobFileStorage(storageSettings));
@@ -283,6 +291,27 @@ await using (var scope = app.Services.CreateAsyncScope())
 }
 
 app.Run();
+
+static string NormalizePostgresConnectionString(string value)
+{
+    if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
+        (uri.Scheme != "postgres" && uri.Scheme != "postgresql"))
+    {
+        return value;
+    }
+
+    var credentials = uri.UserInfo.Split(':', 2);
+    var builder = new NpgsqlConnectionStringBuilder
+    {
+        Host = uri.Host,
+        Port = uri.Port > 0 ? uri.Port : 5432,
+        Database = Uri.UnescapeDataString(uri.AbsolutePath.Trim('/')),
+        Username = Uri.UnescapeDataString(credentials[0]),
+        Password = credentials.Length > 1 ? Uri.UnescapeDataString(credentials[1]) : string.Empty
+    };
+
+    return builder.ConnectionString;
+}
 
 public partial class Program
 {

@@ -44,10 +44,6 @@ export const adminService = {
     return data;
   },
 
-  async archiveProduct(id: string): Promise<void> {
-    await api.delete(`/api/admin/products/${id}`);
-  },
-
   async publishProduct(id: string): Promise<Product> {
     const { data } = await api.post<Product>(`/api/admin/products/${id}/publish`);
     return data;

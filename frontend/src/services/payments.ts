@@ -2,10 +2,15 @@ import { api } from './api';
 import type { Payment } from '../types';
 
 export const paymentService = {
-  async submit(orderId: string, upiTransactionId: string): Promise<Payment> {
+  async submit(
+    orderId: string,
+    upiTransactionId: string,
+    customerConfirmedPayment: boolean,
+  ): Promise<Payment> {
     const { data } = await api.post<Payment>('/api/payments/submit', {
       orderId,
       upiTransactionId,
+      customerConfirmedPayment,
     });
     return data;
   },

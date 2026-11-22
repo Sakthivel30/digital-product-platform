@@ -259,6 +259,19 @@ export function AdminPaymentsPage() {
                       </td>
                       <td className="px-4 py-3">
                         <code className="font-mono text-[10px] text-slate-600">{payment.upiTransactionId}</code>
+                        <p
+                          className={cn(
+                            'mt-1 max-w-40 truncate text-[10px]',
+                            payment.customerConfirmedPayment ? 'text-emerald-600' : 'text-amber-600',
+                          )}
+                          title={
+                            payment.customerConfirmedAt
+                              ? `Customer confirmed payment on ${formatDateTime(payment.customerConfirmedAt)}`
+                              : 'Customer did not confirm payment'
+                          }
+                        >
+                          {payment.customerConfirmedPayment ? 'Customer confirmed paid' : 'Not confirmed'}
+                        </p>
                       </td>
                       <td className="px-4 py-3">
                         <StatusBadge status={payment.status} />
@@ -334,6 +347,20 @@ export function AdminPaymentsPage() {
                         {payment.upiTransactionId}
                       </dd>
                     </div>
+                    <div className="col-span-2">
+                      <dt className="text-slate-400">Customer confirmation</dt>
+                      <dd
+                        className={
+                          payment.customerConfirmedPayment
+                            ? 'font-medium text-emerald-700'
+                            : 'font-medium text-amber-700'
+                        }
+                      >
+                        {payment.customerConfirmedPayment
+                          ? `Confirmed paid · ${formatDateTime(payment.customerConfirmedAt)}`
+                          : 'Not confirmed by customer'}
+                      </dd>
+                    </div>
                   </dl>
 
                   {payment.adminRemarks ? (
@@ -397,6 +424,18 @@ export function AdminPaymentsPage() {
               <p className="font-mono break-all">UTR: {review.payment.upiTransactionId}</p>
               <p className="mt-1">Order: {review.payment.orderNumber}</p>
               <p className="mt-1">Submitted: {formatDateTime(review.payment.submittedAt)}</p>
+              <p
+                className={
+                  review.payment.customerConfirmedPayment
+                    ? 'mt-1 font-medium text-emerald-700'
+                    : 'mt-1 font-medium text-amber-700'
+                }
+              >
+                Customer confirmation:{' '}
+                {review.payment.customerConfirmedPayment
+                  ? `checked paid · ${formatDateTime(review.payment.customerConfirmedAt)}`
+                  : 'not given'}
+              </p>
             </div>
 
             <div>

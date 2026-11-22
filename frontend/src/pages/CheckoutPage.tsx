@@ -1,4 +1,4 @@
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -31,6 +31,8 @@ export function CheckoutPage() {
   useDocumentTitle('Checkout');
   const { productId } = useParams<{ productId: string }>();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const autopay = searchParams.get('autopay') === '1';
   const { user } = useAuth();
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
@@ -69,6 +71,22 @@ export function CheckoutPage() {
       active = false;
     };
   }, [productId, attempt]);
+
+  useEffect(() => {
+    if (!autopay || !order) return;
+
+    if (order.status === 'Paid' || order.accessStatus === 'Active') {
+      navigate(`/dashboard/read/${order.productId}`, { replace: true });
+      return;
+    }
+
+    if (order.payment) {
+      navigate(`/payment-status/${order.id}`, { replace: true });
+      return;
+    }
+
+    navigate(`/payment/${order.id}`, { replace: true });
+  }, [autopay, navigate, order]);
 
   if (loading) {
     return (

@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Archive,
   ArrowUpRight,
   BookOpen,
   Eye,
@@ -15,7 +14,6 @@ import {
 import { PageHeader } from '../../components/PageHeader';
 import { ProductCover } from '../../components/ProductCover';
 import { Button, buttonClasses } from '../../components/ui/Button';
-import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Alert, EmptyState } from '../../components/ui/Feedback';
 import { inputClass } from '../../components/ui/Form';
 import { StatusBadge } from '../../components/ui/StatusBadge';
@@ -25,7 +23,7 @@ import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { adminService } from '../../services/admin';
 import { getApiErrorMessage } from '../../services/api';
-import type { Product, ProductStatus } from '../../types';
+import type { ProductStatus } from '../../types';
 import { cn } from '../../utils/cn';
 import { formatCurrency } from '../../utils/format';
 
@@ -33,7 +31,6 @@ const filters: Array<{ label: string; value: ProductStatus | 'All' }> = [
   { label: 'All', value: 'All' },
   { label: 'Published', value: 'Published' },
   { label: 'Draft', value: 'Draft' },
-  { label: 'Archived', value: 'Archived' },
 ];
 
 export function AdminProductsPage() {
@@ -43,8 +40,6 @@ export function AdminProductsPage() {
   const debouncedSearch = useDebouncedValue(search);
   const [status, setStatus] = useState<ProductStatus | 'All'>('All');
   const [actionId, setActionId] = useState<string | null>(null);
-  const [archiveTarget, setArchiveTarget] = useState<Product | null>(null);
-  const [archiving, setArchiving] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const { data: products, loading, error, reload } = useAsyncData(
@@ -74,23 +69,6 @@ export function AdminProductsPage() {
       setActionError(getApiErrorMessage(caught));
     } finally {
       setActionId(null);
-    }
-  };
-
-  const handleArchive = async () => {
-    if (!archiveTarget) return;
-    setArchiving(true);
-    setActionError(null);
-
-    try {
-      await adminService.archiveProduct(archiveTarget.id);
-      showToast(`"${archiveTarget.name}" archived.`, 'success');
-      setArchiveTarget(null);
-      reload();
-    } catch (caught) {
-      setActionError(getApiErrorMessage(caught));
-    } finally {
-      setArchiving(false);
     }
   };
 
@@ -271,35 +249,22 @@ export function AdminProductsPage() {
                           >
                             <Pencil className="size-3.5" aria-hidden="true" />
                           </Link>
-                          {product.status !== 'Archived' ? (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="px-2"
-                              loading={actionId === product.id}
-                              onClick={() =>
-                                runAction(product.id, product.status === 'Published' ? 'unpublish' : 'publish')
-                              }
-                              title={product.status === 'Published' ? 'Unpublish' : 'Publish'}
-                            >
-                              {product.status === 'Published' ? (
-                                <EyeOff className="size-3.5" aria-hidden="true" />
-                              ) : (
-                                <Eye className="size-3.5" aria-hidden="true" />
-                              )}
-                            </Button>
-                          ) : null}
-                          {product.status !== 'Archived' ? (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="px-2 text-rose-500 hover:bg-rose-50 hover:text-rose-700"
-                              onClick={() => setArchiveTarget(product)}
-                              title="Archive product"
-                            >
-                              <Archive className="size-3.5" aria-hidden="true" />
-                            </Button>
-                          ) : null}
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="px-2"
+                            loading={actionId === product.id}
+                            onClick={() =>
+                              runAction(product.id, product.status === 'Published' ? 'unpublish' : 'publish')
+                            }
+                            title={product.status === 'Published' ? 'Unpublish' : 'Publish'}
+                          >
+                            {product.status === 'Published' ? (
+                              <EyeOff className="size-3.5" aria-hidden="true" />
+                            ) : (
+                              <Eye className="size-3.5" aria-hidden="true" />
+                            )}
+                          </Button>
                         </div>
                       </td>
                     </tr>
@@ -344,30 +309,17 @@ export function AdminProductsPage() {
                       <Pencil className="size-3.5" aria-hidden="true" />
                       Edit
                     </Link>
-                    {product.status !== 'Archived' ? (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="flex-1"
-                        loading={actionId === product.id}
-                        onClick={() =>
-                          runAction(product.id, product.status === 'Published' ? 'unpublish' : 'publish')
-                        }
-                      >
-                        {product.status === 'Published' ? 'Unpublish' : 'Publish'}
-                      </Button>
-                    ) : null}
-                    {product.status !== 'Archived' ? (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="text-rose-600"
-                        onClick={() => setArchiveTarget(product)}
-                      >
-                        <Archive className="size-3.5" aria-hidden="true" />
-                        Archive
-                      </Button>
-                    ) : null}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="flex-1"
+                      loading={actionId === product.id}
+                      onClick={() =>
+                        runAction(product.id, product.status === 'Published' ? 'unpublish' : 'publish')
+                      }
+                    >
+                      {product.status === 'Published' ? 'Unpublish' : 'Publish'}
+                    </Button>
                   </div>
                 </article>
               ))}
@@ -375,23 +327,6 @@ export function AdminProductsPage() {
           </>
         )}
       </div>
-
-      <ConfirmDialog
-        open={Boolean(archiveTarget)}
-        title="Archive this product?"
-        description={
-          archiveTarget
-            ? `"${archiveTarget.name}" will be hidden from the store and cannot be published again. Existing customer access is not affected.`
-            : undefined
-        }
-        confirmLabel="Archive product"
-        tone="danger"
-        loading={archiving}
-        onConfirm={handleArchive}
-        onCancel={() => {
-          if (!archiving) setArchiveTarget(null);
-        }}
-      />
     </div>
   );
 }

@@ -10,7 +10,6 @@ const labels: Record<string, string> = {
   Revoked: 'Revoked',
   Draft: 'Draft',
   Published: 'Published',
-  Archived: 'Archived',
   Cancelled: 'Cancelled',
   None: 'No access',
   Success: 'Success',

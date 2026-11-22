@@ -18,11 +18,11 @@ public class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<AppDbConte
         var connectionString = configuration.GetConnectionString("DefaultConnection");
         if (string.IsNullOrWhiteSpace(connectionString))
         {
-            connectionString = "Server=saranraj\\SQLEXPRESS;Database=DigitalProductPlatform;Trusted_Connection=True;TrustServerCertificate=True";
+            connectionString = "Host=localhost;Port=5432;Database=digitalproductplatform;Username=postgres;Password=postgres";
         }
 
         var options = new DbContextOptionsBuilder<AppDbContext>()
-            .UseSqlServer(connectionString)
+            .UseNpgsql(connectionString)
             .Options;
 
         return new AppDbContext(options);

@@ -27,7 +27,7 @@ export interface LoginPayload {
   password: string;
 }
 
-export type ProductStatus = 'Draft' | 'Published' | 'Archived';
+export type ProductStatus = 'Draft' | 'Published';
 
 export interface Product {
   id: string;
@@ -100,6 +100,8 @@ export interface Payment {
   verifiedAt: string | null;
   verifiedBy: string | null;
   adminRemarks: string | null;
+  customerConfirmedPayment: boolean;
+  customerConfirmedAt: string | null;
 }
 
 export interface PaymentSettings {

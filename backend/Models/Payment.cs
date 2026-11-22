@@ -13,6 +13,9 @@ public class Payment
     public DateTime? VerifiedAt { get; set; }
     public Guid? VerifiedBy { get; set; }
     public string? AdminRemarks { get; set; }
+    public bool CustomerConfirmedPayment { get; set; }
+    public DateTime? CustomerConfirmedAt { get; set; }
+    public string? CustomerPhone { get; set; }
 
     public Order Order { get; set; } = null!;
     public User User { get; set; } = null!;

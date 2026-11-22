@@ -22,7 +22,7 @@ public class ApiFactory : WebApplicationFactory<Program>
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:DefaultConnection",
-            "Server=localhost\\SQLEXPRESS;Database=unused;Trusted_Connection=True;TrustServerCertificate=True");
+            "Host=localhost;Port=5432;Database=unused;Username=postgres;Password=postgres");
         builder.UseSetting("Jwt:Key", "integration-test-jwt-signing-key-0123456789abcdef");
         builder.UseSetting("Jwt:Issuer", "DigitalProductPlatform");
         builder.UseSetting("Jwt:Audience", "DigitalProductPlatformClient");

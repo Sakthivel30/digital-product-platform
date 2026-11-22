@@ -14,6 +14,11 @@ public class StorageSettings
     public string LocalRoot { get; set; } = "App_Data/private";
     public string? ConnectionString { get; set; }
     public string? Container { get; set; }
+    public string? AccessKey { get; set; }
+    public string? SecretKey { get; set; }
+    public string? Endpoint { get; set; }
+    public string? Bucket { get; set; }
+    public string Region { get; set; } = "auto";
     public int MaxPdfSizeMb { get; set; } = 30;
     public int MaxImageSizeMb { get; set; } = 5;
 }

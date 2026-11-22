@@ -3,9 +3,9 @@
 A production-oriented storefront for selling PDF guides with **manual UPI payments**, **admin verification**, and **private, account-tied PDF delivery**. No payment gateway, no OTPs, and no public PDF URLs.
 
 - **Frontend:** React 19 + TypeScript + Vite 8 + Tailwind CSS v4
-- **Backend:** ASP.NET Core Web API (.NET 10) + EF Core 10 + SQL Server
+- **Backend:** ASP.NET Core Web API (.NET 10) + EF Core 10 + PostgreSQL
 - **Auth:** JWT bearer tokens, BCrypt password hashing, Admin/Customer roles
-- **Files:** local private filesystem (development) or private Azure Blob container (production)
+- **Files:** local private filesystem (development), or a private Azure Blob container / Cloudflare R2 bucket (production)
 - **Payments:** customer scans the store UPI QR, submits a transaction reference, admin approves or rejects manually
 
 ---
@@ -37,10 +37,10 @@ A production-oriented storefront for selling PDF guides with **manual UPI paymen
 
 **Platform**
 - JWT auth with role policies, account lockout checks, and rate limiting
-- Private file storage abstraction (local or Azure Blob)
+- Private file storage abstraction (local, Azure Blob, or Cloudflare R2)
 - Security headers, CORS allowlist, exception-to-JSON middleware
 - EF Core migration + idempotent admin/payment-settings seeding
-- 57 backend integration tests
+- 59 backend integration tests
 - CI workflow for backend tests and frontend build
 
 ---
@@ -58,12 +58,13 @@ D:\PersonalProject
 │  ├─ Migrations/                 InitialCreate migration
 │  ├─ Models/                     EF entities and enums
 │  ├─ Services/                   Auth, JWT, products, orders, payments, storage, admin
+│  ├─ Dockerfile                  Multi-stage .NET 10 image for Render
 │  ├─ Program.cs                  DI, middleware pipeline, JWT, CORS, rate limits
 │  └─ appsettings*.json
 ├─ tests/DigitalProductPlatform.Tests/
 │  ├─ ApiFactory.cs               WebApplicationFactory + InMemory DB + temp storage
 │  ├─ ApiTestBase.cs              Auth/order/payment helpers
-│  └─ *Tests.cs                   57 integration tests
+│  └─ *Tests.cs                   59 integration tests
 ├─ frontend/                      React SPA
 │  ├─ src/components/             Shared UI, cards, covers, protected routes
 │  ├─ src/components/ui/          Buttons, forms, dialogs, toasts, pagination
@@ -71,8 +72,9 @@ D:\PersonalProject
 │  ├─ src/layouts/                Public, auth, customer dashboard, admin layouts
 │  ├─ src/pages/                  Storefront, checkout, payment, dashboard, admin
 │  ├─ src/services/               Axios API client and typed service modules
-│  └─ vercel.json                 SPA rewrite for Vercel
+│  └─ public/_redirects           SPA rewrite for Render
 ├─ .github/workflows/ci.yml
+├─ render.yaml                    Render Blueprint (API + static site)
 └─ DigitalProductPlatform.sln
 ```
 
@@ -90,7 +92,7 @@ Submitting a transaction reference never grants access by itself. Duplicate UTRs
 
 ### PDF security model
 
-- Uploaded PDFs are stored outside `wwwroot` through `IFileStorage` (`App_Data/private/...` locally, private Azure Blob in production).
+- Uploaded PDFs are stored outside `wwwroot` through `IFileStorage` (`App_Data/private/...` locally, private Azure Blob or Cloudflare R2 in production).
 - Product DTOs expose only `hasPdf`; storage keys and file URLs are never returned.
 - `GET /api/products/{id}/pdf` requires a valid JWT and active access (admins bypass the access check). It streams the PDF inline with `Cache-Control: no-store`.
 - Covers are public only for non-draft products. QR codes and payment settings require authentication.
@@ -104,7 +106,7 @@ Submitting a transaction reference never grants access by itself. Duplicate UTRs
 
 - .NET SDK **10.0** (the project targets `net10.0`)
 - Node.js **22+** and npm
-- SQL Server **2019+** or **SQL Server Express** (this machine uses `saranraj\SQLEXPRESS`)
+- PostgreSQL **15+** (local install or Docker)
 - `dotnet-ef` tool if you want to manage migrations manually:
   ```bash
   dotnet tool install --global dotnet-ef
@@ -112,23 +114,27 @@ Submitting a transaction reference never grants access by itself. Duplicate UTRs
 
 ### 1. Create the development database
 
+With Docker:
+
 ```powershell
-sqlcmd -S "saranraj\SQLEXPRESS" -E -C -Q "IF DB_ID(N'DigitalProductPlatform') IS NULL CREATE DATABASE DigitalProductPlatform;"
+docker run --name pagevault-postgres -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=digitalproductplatform -p 5432:5432 -d postgres:17
 ```
 
-The development connection string in `backend/appsettings.Development.json` uses Windows authentication:
+Or with a local PostgreSQL install:
 
-```
-Server=saranraj\SQLEXPRESS;Database=DigitalProductPlatform;Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=True
-```
-
-`appsettings.json` intentionally keeps its connection string empty; `appsettings.Development.json` overrides it locally. On another machine, replace `saranraj\SQLEXPRESS` with your instance (for example `.\SQLEXPRESS`) or use SQL authentication:
-
-```
-Server=YOUR_SERVER\SQLEXPRESS;Database=DigitalProductPlatform;User Id=YOUR_USER;Password=YOUR_PASSWORD;TrustServerCertificate=True;MultipleActiveResultSets=True
+```powershell
+psql -U postgres -c "CREATE DATABASE digitalproductplatform;"
 ```
 
-The API also creates the database automatically on first run when `Database:MigrateOnStartup=true` and the Windows/SQL login has `dbcreator` permission.
+The development connection string in `backend/appsettings.Development.json`:
+
+```
+Host=localhost;Port=5432;Database=digitalproductplatform;Username=postgres;Password=postgres
+```
+
+`appsettings.json` intentionally keeps its connection string empty; `appsettings.Development.json` overrides it locally. Use a different host, user, or password to match your PostgreSQL instance.
+
+The API applies migrations automatically on first run when `Database:MigrateOnStartup=true`. If the database does not exist yet, the PostgreSQL role needs `CREATEDB` permission, or create it first with the command above.
 
 ### 2. Run the API
 
@@ -188,14 +194,17 @@ Production values should come from environment variables (double underscores for
 
 | Variable | Purpose |
 | --- | --- |
-| `ConnectionStrings__DefaultConnection` | SQL Server connection string |
+| `ConnectionStrings__DefaultConnection` | PostgreSQL connection string (key-value, or a `postgres://` URL) |
 | `Jwt__Key` | JWT signing key; use a long random secret |
 | `Jwt__Issuer`, `Jwt__Audience`, `Jwt__ExpiryMinutes` | Token settings (defaults are fine) |
 | `AdminUser__Email`, `AdminUser__Password`, `AdminUser__Name` | Admin seeded only if the email does not already exist |
 | `Cors__AllowedOrigins__0`, `...__1` | Frontend origins allowed by CORS |
-| `Storage__Provider` | `Local` or `AzureBlob` |
+| `Storage__Provider` | `Local`, `AzureBlob`, or `R2` |
 | `Storage__LocalRoot` | Private local storage root (local provider) |
 | `Storage__ConnectionString`, `Storage__Container` | Private Azure Blob container (Azure provider) |
+| `Storage__AccessKey`, `Storage__SecretKey` | R2 API token credentials (R2 provider) |
+| `Storage__Endpoint`, `Storage__Bucket` | R2 S3 endpoint (`https://<account-id>.r2.cloudflarestorage.com`) and private bucket (R2 provider) |
+| `Storage__Region` | R2 signing region; keep `auto` |
 | `Storage__MaxPdfSizeMb`, `Storage__MaxImageSizeMb` | Upload limits |
 | `Database__MigrateOnStartup` | Apply migrations on boot |
 | `RateLimiting__Enabled`, `RateLimiting__PermitLimit`, `RateLimiting__WindowSeconds` | Global per-IP limits |
@@ -293,7 +302,7 @@ The frontend uses route-level lazy loading, accessible focus states, responsive 
 ## Tests and verification
 
 ```bash
-# Backend integration tests (57 tests, WebApplicationFactory + EF InMemory)
+# Backend integration tests (59 tests, WebApplicationFactory + EF InMemory)
 dotnet test DigitalProductPlatform.sln
 
 # Frontend typecheck + production build
@@ -302,7 +311,7 @@ npm run typecheck
 npm run build
 ```
 
-The integration suite covers registration/login, role enforcement, product publishing and validation, order creation, duplicate UTR handling, manual approval/rejection, PDF access control, payment settings, admin stats, and customer listing. File storage in tests uses a temporary local root; the database is EF InMemory. Run the API against the target SQL Server in staging before a production release.
+The integration suite covers registration/login, role enforcement, product publishing and validation, order creation, duplicate UTR handling, manual approval/rejection, PDF access control, payment settings, admin stats, and customer listing. File storage in tests uses a temporary local root; the database is EF InMemory. Run the API against the target PostgreSQL database in staging before a production release.
 
 CI (`.github/workflows/ci.yml`) builds and tests the backend and typechecks/bundles the frontend on every push and pull request.
 
@@ -310,27 +319,33 @@ CI (`.github/workflows/ci.yml`) builds and tests the backend and typechecks/bund
 
 ## Deployment
 
-### Backend (Azure App Service or container)
+### Backend (Render Web Service + Neon PostgreSQL)
 
-1. Provision a SQL Server database (e.g. Azure SQL Database) and set `ConnectionStrings__DefaultConnection`. Azure SQL uses SQL authentication or a managed identity—`Trusted_Connection=True` is only for local Windows hosting.
+The repo includes `render.yaml` (Blueprint), `backend/Dockerfile`, and `backend/.dockerignore` for Render.
+
+1. Create a Neon PostgreSQL database (choose a region close to your Render region, e.g. Singapore) and set `ConnectionStrings__DefaultConnection` manually in the Render dashboard. Both key-value strings and `postgres://` URLs are accepted.
 2. Set all required environment variables, including a strong `Jwt__Key` and `AdminUser__*` values.
-3. Use `Storage__Provider=AzureBlob` with a **private** container and a connection string scoped to that account/container.
+3. Use `Storage__Provider=R2` with a **private** bucket. Set `Storage__AccessKey`, `Storage__SecretKey`, `Storage__Endpoint`, `Storage__Bucket`, and keep `Storage__Region=auto`. Create the R2 API token with **Object Read & Write** scoped to that bucket; public access and custom domains are not needed because files are streamed by the API. Azure Blob remains supported via `Storage__Provider=AzureBlob`.
 4. Set `Cors__AllowedOrigins__0` to the deployed frontend origin.
-5. Apply migrations (`Database__MigrateOnStartup=true` for the first boot or `dotnet ef database update` from CI), then run the API.
+5. Deploy: Render → **New → Blueprint** → select the repo, or create a Docker Web Service with root `backend`. First boot uses `Database__MigrateOnStartup=true`; set it to `false` after the schema is created.
 6. Verify `/api/health`, sign in as admin, and configure payment settings/QR.
-7. Swagger is intentionally Development-only. Configure platform logging and health probes for production.
+7. Swagger is intentionally Development-only. Use Render health checks (`/api/health`) and logs for production.
 
-### Frontend (Vercel)
+> Render free web services spin down after inactivity, and Neon free databases scale to zero when idle. Expect a cold-start delay on the first request.
 
-1. Import the repo and set the **root directory** to `frontend`.
-2. Build command: `npm run build`; output directory: `dist`.
-3. Set `VITE_API_BASE_URL` to the public API origin (no trailing slash).
-4. `frontend/vercel.json` rewrites all non-asset paths to `index.html` for client-side routing.
-5. Add the Vercel domain to the API CORS allowlist and redeploy the API.
+### Frontend (Render Static Site)
+
+`render.yaml` provisions this static site automatically. To set it up manually:
+
+1. Create a **Static Site** in Render from this repo and set the **Root Directory** to `frontend`.
+2. Build command: `npm run build`; publish directory: `dist`.
+3. Add `VITE_API_BASE_URL` as a build-time environment variable set to the public API origin (no trailing slash), then deploy.
+4. `frontend/public/_redirects` (`/* /index.html 200`) is copied into `dist` and handles client-side routing on Render.
+5. Add the Render site URL to the API CORS allowlist (`Cors__AllowedOrigins__0`) and redeploy/restart the API.
 
 ### Operational notes
 
 - Manual UPI verification is intentional. There is no automatic payment confirmation, refund automation, or email notification.
 - Keep the private PDF container private. Never add public CDN routes to uploaded guides.
-- Back up the SQL Server database and the PDF storage independently; database backups do not include uploaded files.
+- Back up the PostgreSQL database and the PDF storage independently; database backups do not include uploaded files.
 - Rotate the JWT key to invalidate all sessions. Existing admin passwords are not changed by configuration updates.

@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
-  Archive,
   ArrowLeft,
   ArrowUpRight,
   BookOpen,
@@ -18,7 +17,6 @@ import {
 import { PageHeader } from '../../components/PageHeader';
 import { ProductCover } from '../../components/ProductCover';
 import { Button, buttonClasses } from '../../components/ui/Button';
-import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Alert, PageLoader } from '../../components/ui/Feedback';
 import { Field, FormError, Textarea, inputClass } from '../../components/ui/Form';
 import { StatusBadge } from '../../components/ui/StatusBadge';
@@ -57,8 +55,6 @@ export function AdminProductFormPage() {
   const [fileError, setFileError] = useState<string | null>(null);
 
   const [publishLoading, setPublishLoading] = useState(false);
-  const [archiveOpen, setArchiveOpen] = useState(false);
-  const [archiving, setArchiving] = useState(false);
 
   const initializedFor = useRef<string | null>(null);
 
@@ -119,7 +115,7 @@ export function AdminProductFormPage() {
 
       if (!id) {
         const created = await adminService.createProduct(payload);
-        showToast('Product created. Upload a PDF before publishing.', 'success');
+        showToast('Product created. Upload the PDF and it goes live automatically.', 'success');
         navigate(`/admin/products/${created.id}/edit`, { replace: true });
         return;
       }
@@ -159,9 +155,17 @@ export function AdminProductFormPage() {
     setUploadingPdf(true);
 
     try {
+      const hadPdf = product?.hasPdf ?? false;
       const updated = await adminService.uploadPdf(id, file);
       setData(updated);
-      showToast('PDF uploaded. You can publish when the details look right.', 'success');
+
+      if (!hadPdf && updated.status === 'Draft') {
+        const published = await adminService.publishProduct(id);
+        setData(published);
+        showToast('PDF uploaded. Product is now live on the guides page.', 'success');
+      } else {
+        showToast('PDF uploaded. You can publish when the details look right.', 'success');
+      }
     } catch (caught) {
       setFileError(getApiErrorMessage(caught));
     } finally {
@@ -218,23 +222,6 @@ export function AdminProductFormPage() {
       setFileError(getApiErrorMessage(caught));
     } finally {
       setPublishLoading(false);
-    }
-  };
-
-  const handleArchive = async () => {
-    if (!id) return;
-    setArchiving(true);
-    setFileError(null);
-
-    try {
-      await adminService.archiveProduct(id);
-      showToast('Product archived.', 'success');
-      navigate('/admin/products');
-    } catch (caught) {
-      setFileError(getApiErrorMessage(caught));
-    } finally {
-      setArchiving(false);
-      setArchiveOpen(false);
     }
   };
 
@@ -296,28 +283,26 @@ export function AdminProductFormPage() {
                     View page
                   </a>
                 ) : null}
-                {product.status !== 'Archived' ? (
-                  <Button
-                    variant={product.status === 'Published' ? 'outline' : 'success'}
-                    onClick={handlePublishToggle}
-                    loading={publishLoading}
-                    disabled={product.status !== 'Published' && !product.hasPdf}
-                    title={
-                      product.status !== 'Published' && !product.hasPdf
-                        ? 'Upload the PDF before publishing'
-                        : undefined
-                    }
-                    icon={
-                      product.status === 'Published' ? (
-                        <EyeOff className="size-4" aria-hidden="true" />
-                      ) : (
-                        <Eye className="size-4" aria-hidden="true" />
-                      )
-                    }
-                  >
-                    {product.status === 'Published' ? 'Unpublish' : 'Publish'}
-                  </Button>
-                ) : null}
+                <Button
+                  variant={product.status === 'Published' ? 'outline' : 'success'}
+                  onClick={handlePublishToggle}
+                  loading={publishLoading}
+                  disabled={product.status !== 'Published' && !product.hasPdf}
+                  title={
+                    product.status !== 'Published' && !product.hasPdf
+                      ? 'Upload the PDF before publishing'
+                      : undefined
+                  }
+                  icon={
+                    product.status === 'Published' ? (
+                      <EyeOff className="size-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="size-4" aria-hidden="true" />
+                    )
+                  }
+                >
+                  {product.status === 'Published' ? 'Unpublish' : 'Publish'}
+                </Button>
               </div>
             ) : undefined
           }
@@ -466,7 +451,8 @@ export function AdminProductFormPage() {
                   </div>
                   <h3 className="mt-3 text-xs font-semibold text-slate-900">Guide PDF</h3>
                   <p className="mt-1 text-[11px] leading-5 text-slate-500">
-                    PDF only, up to {MAX_PDF_MB} MB. Replacing it keeps existing access working.
+                    PDF only, up to {MAX_PDF_MB} MB. The first upload publishes the guide
+                    automatically. Replacing it keeps existing access working.
                   </p>
 
                   <label
@@ -479,7 +465,7 @@ export function AdminProductFormPage() {
                     ) : (
                       <UploadCloud className="size-3.5" aria-hidden="true" />
                     )}
-                    {uploadingPdf ? 'Uploading…' : product?.hasPdf ? 'Replace PDF' : 'Upload PDF'}
+                    {uploadingPdf ? 'Uploading…' : product?.hasPdf ? 'Replace PDF' : 'Upload & publish'}
                     <input
                       type="file"
                       accept="application/pdf,.pdf"
@@ -532,7 +518,7 @@ export function AdminProductFormPage() {
                     ? product.status === 'Published'
                       ? 'This guide is published and readable by customers with active access.'
                       : 'PDF is ready. Publish the product when the storefront details are final.'
-                    : 'Upload the PDF before publishing. A product cannot go live without a private PDF.'}
+                    : 'Upload the PDF to publish this guide automatically. It appears on the guides page as soon as the upload finishes.'}
                 </p>
               </div>
             </section>
@@ -541,7 +527,8 @@ export function AdminProductFormPage() {
               <UploadCloud className="mx-auto size-6 text-slate-400" aria-hidden="true" />
               <h2 className="mt-2 text-sm font-semibold text-slate-900">Files come next</h2>
               <p className="mx-auto mt-1 max-w-sm text-xs leading-5 text-slate-500">
-                Create the product first, then upload the PDF and cover from its edit page.
+                Create the product first, then upload the PDF from its edit page. The first upload
+                publishes it automatically.
               </p>
             </div>
           )}
@@ -570,27 +557,6 @@ export function AdminProductFormPage() {
             </section>
           ) : null}
 
-          {id && product?.status !== 'Archived' ? (
-            <section className="rounded-2xl border border-rose-200 bg-white p-5 shadow-xs">
-              <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-rose-800">
-                <Archive className="size-4" aria-hidden="true" />
-                Danger zone
-              </h2>
-              <p className="mt-1.5 text-[11px] leading-5 text-slate-500">
-                Archiving hides the product permanently and blocks publishing. Customers who already
-                own the guide keep their access.
-              </p>
-              <Button
-                variant="danger"
-                size="sm"
-                className="mt-4 w-full"
-                onClick={() => setArchiveOpen(true)}
-              >
-                Archive product
-              </Button>
-            </section>
-          ) : null}
-
           <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
             <p className="text-[11px] leading-5 text-slate-500">
               Changes to price or details do not affect existing orders; past payments remain tied to
@@ -599,23 +565,6 @@ export function AdminProductFormPage() {
           </div>
         </aside>
       </div>
-
-      <ConfirmDialog
-        open={archiveOpen}
-        title="Archive this product?"
-        description={
-          product
-            ? `"${product.name}" will be hidden from the store and cannot be published again.`
-            : undefined
-        }
-        confirmLabel="Archive product"
-        tone="danger"
-        loading={archiving}
-        onConfirm={handleArchive}
-        onCancel={() => {
-          if (!archiving) setArchiveOpen(false);
-        }}
-      />
     </div>
   );
 }

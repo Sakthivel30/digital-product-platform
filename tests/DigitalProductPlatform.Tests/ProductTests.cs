@@ -116,7 +116,7 @@ public class ProductTests : ApiTestBase
     }
 
     [Fact]
-    public async Task UnpublishAndArchive_RemoveProductFromStorefront()
+    public async Task UnpublishAndRepublish_TogglesStorefrontVisibility()
     {
         var adminToken = await GetAdminTokenAsync();
         var product = await CreateProductAsync(adminToken, publish: true);
@@ -130,11 +130,8 @@ public class ProductTests : ApiTestBase
         var republish = await SendAsync(HttpMethod.Post, $"/api/admin/products/{product.Id}/publish", adminToken);
         Assert.Equal(HttpStatusCode.OK, republish.StatusCode);
 
-        var archive = await SendAsync(HttpMethod.Delete, $"/api/admin/products/{product.Id}", adminToken);
-        Assert.Equal(HttpStatusCode.NoContent, archive.StatusCode);
-
-        var afterArchive = await SendAsync(HttpMethod.Get, $"/api/products/{product.Id}");
-        Assert.Equal(HttpStatusCode.NotFound, afterArchive.StatusCode);
+        var afterRepublish = await SendAsync(HttpMethod.Get, $"/api/products/{product.Id}");
+        Assert.Equal(HttpStatusCode.OK, afterRepublish.StatusCode);
     }
 
     [Fact]

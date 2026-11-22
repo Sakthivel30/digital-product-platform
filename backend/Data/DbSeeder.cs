@@ -7,6 +7,26 @@ public static class DbSeeder
 {
     public static async Task SeedAsync(AppDbContext db, IConfiguration configuration, ILogger logger, CancellationToken ct = default)
     {
+        var legacyArchived = await db.Products
+            .Where(p => p.Status == ProductStatus.Archived)
+            .ToListAsync(ct);
+
+        if (legacyArchived.Count > 0)
+        {
+            foreach (var product in legacyArchived)
+            {
+                product.Status = string.IsNullOrWhiteSpace(product.PdfStorageKey)
+                    ? ProductStatus.Draft
+                    : ProductStatus.Published;
+                product.UpdatedAt = DateTime.UtcNow;
+            }
+
+            await db.SaveChangesAsync(ct);
+            logger.LogInformation(
+                "Converted {Count} archived products to active statuses.",
+                legacyArchived.Count);
+        }
+
         var adminEmail = configuration["AdminUser:Email"]?.Trim().ToLowerInvariant();
         var adminPassword = configuration["AdminUser:Password"];
         var adminName = configuration["AdminUser:Name"] ?? "Store Admin";

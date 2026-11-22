@@ -173,7 +173,9 @@ public abstract class ApiTestBase : IAsyncLifetime, IDisposable
         var response = await SendAsync(HttpMethod.Post, "/api/payments/submit", token, new
         {
             orderId,
-            upiTransactionId = transactionId ?? NewTransactionId()
+            upiTransactionId = transactionId ?? NewTransactionId(),
+            customerConfirmedPayment = true,
+            customerPhone = "9876543210"
         });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);

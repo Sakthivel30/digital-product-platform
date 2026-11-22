@@ -2,7 +2,6 @@ export type StatusTone = 'neutral' | 'warning' | 'success' | 'danger' | 'info';
 
 const statusTones: Record<string, StatusTone> = {
   Draft: 'neutral',
-  Archived: 'neutral',
   Published: 'success',
   Pending: 'warning',
   Paid: 'success',
