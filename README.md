@@ -48,7 +48,7 @@ A production-oriented storefront for selling PDF guides with **manual UPI paymen
 ## Architecture
 
 ```
-D:\PersonalProject
+DigitalProductPlatform/
 ├─ backend/                       ASP.NET Core Web API
 │  ├─ Controllers/                Customer + admin REST endpoints
 │  ├─ Data/                       AppDbContext, seeder, design-time factory
@@ -58,7 +58,6 @@ D:\PersonalProject
 │  ├─ Migrations/                 InitialCreate migration
 │  ├─ Models/                     EF entities and enums
 │  ├─ Services/                   Auth, JWT, products, orders, payments, storage, admin
-│  ├─ Dockerfile                  Multi-stage .NET 10 image for Render
 │  ├─ Program.cs                  DI, middleware pipeline, JWT, CORS, rate limits
 │  └─ appsettings*.json
 ├─ tests/DigitalProductPlatform.Tests/
@@ -72,9 +71,11 @@ D:\PersonalProject
 │  ├─ src/layouts/                Public, auth, customer dashboard, admin layouts
 │  ├─ src/pages/                  Storefront, checkout, payment, dashboard, admin
 │  ├─ src/services/               Axios API client and typed service modules
-│  └─ public/_redirects           SPA rewrite for Render
+│  └─ public/_redirects           SPA rewrite for Cloudflare Pages
+├─ Dockerfile                     Multi-stage .NET 10 image for Render
+├─ .dockerignore                  Docker build context exclusions
 ├─ .github/workflows/ci.yml
-├─ render.yaml                    Render Blueprint (API + static site)
+├─ render.yaml                    Render Blueprint (API only)
 └─ DigitalProductPlatform.sln
 ```
 
@@ -132,7 +133,7 @@ The development connection string in `backend/appsettings.Development.json`:
 Host=localhost;Port=5432;Database=digitalproductplatform;Username=postgres;Password=postgres
 ```
 
-`appsettings.json` intentionally keeps its connection string empty; `appsettings.Development.json` overrides it locally. Use a different host, user, or password to match your PostgreSQL instance.
+`appsettings.json` contains local development defaults; `appsettings.Development.json` overrides them locally. Do not put Neon or production credentials in either file—use environment variables, the gitignored `appsettings.Local.json`, or `backend/.env.local`.
 
 The API applies migrations automatically on first run when `Database:MigrateOnStartup=true`. If the database does not exist yet, the PostgreSQL role needs `CREATEDB` permission, or create it first with the command above.
 
@@ -151,6 +152,7 @@ dotnet run --project backend
   ```bash
   dotnet ef database update --project backend --startup-project backend
   ```
+  The design-time factory reads `ConnectionStrings__DefaultConnection`, then `DATABASE_URL_UNPOOLED`/`DATABASE_URL` from environment variables or `backend/.env.local`. Set `ConnectionStrings__DefaultConnection` to target a different database (for example, local PostgreSQL).
 
 Development admin credentials (from `appsettings.Development.json`):
 
@@ -195,6 +197,8 @@ Production values should come from environment variables (double underscores for
 | Variable | Purpose |
 | --- | --- |
 | `ConnectionStrings__DefaultConnection` | PostgreSQL connection string (key-value, or a `postgres://` URL) |
+| `DATABASE_URL` | Optional Neon pooled URL fallback when `ConnectionStrings__DefaultConnection` is not set |
+| `DATABASE_URL_UNPOOLED` | Optional direct Neon URL used for migrations |
 | `Jwt__Key` | JWT signing key; use a long random secret |
 | `Jwt__Issuer`, `Jwt__Audience`, `Jwt__ExpiryMinutes` | Token settings (defaults are fine) |
 | `AdminUser__Email`, `AdminUser__Password`, `AdminUser__Name` | Admin seeded only if the email does not already exist |
@@ -319,29 +323,65 @@ CI (`.github/workflows/ci.yml`) builds and tests the backend and typechecks/bund
 
 ## Deployment
 
-### Backend (Render Web Service + Neon PostgreSQL)
+### Backend (Render Docker Web Service + Neon PostgreSQL)
 
-The repo includes `render.yaml` (Blueprint), `backend/Dockerfile`, and `backend/.dockerignore` for Render.
+The repo includes a root `Dockerfile`, `.dockerignore`, and `render.yaml` (Blueprint). Render builds the .NET 10 image, so no .NET SDK needs to be installed on Render.
 
-1. Create a Neon PostgreSQL database (choose a region close to your Render region, e.g. Singapore) and set `ConnectionStrings__DefaultConnection` manually in the Render dashboard. Both key-value strings and `postgres://` URLs are accepted.
-2. Set all required environment variables, including a strong `Jwt__Key` and `AdminUser__*` values.
-3. Use `Storage__Provider=R2` with a **private** bucket. Set `Storage__AccessKey`, `Storage__SecretKey`, `Storage__Endpoint`, `Storage__Bucket`, and keep `Storage__Region=auto`. Create the R2 API token with **Object Read & Write** scoped to that bucket; public access and custom domains are not needed because files are streamed by the API. Azure Blob remains supported via `Storage__Provider=AzureBlob`.
-4. Set `Cors__AllowedOrigins__0` to the deployed frontend origin.
-5. Deploy: Render → **New → Blueprint** → select the repo, or create a Docker Web Service with root `backend`. First boot uses `Database__MigrateOnStartup=true`; set it to `false` after the schema is created.
-6. Verify `/api/health`, sign in as admin, and configure payment settings/QR.
-7. Swagger is intentionally Development-only. Use Render health checks (`/api/health`) and logs for production.
+1. Create a Neon PostgreSQL project (Singapore is a good match for the Render Singapore region). Copy both the pooled and direct connection strings. Use the pooled URL for application traffic and the direct URL for migrations.
+2. In Render, create a **Web Service** from this GitHub repo with:
+   - Language: **Docker**
+   - Branch: `main`
+   - Root Directory: blank
+   - Dockerfile Path: `./Dockerfile`
+   - Region: Singapore (if available)
+   - Instance Type: Free for testing
+3. Set these environment variables:
+   - `ASPNETCORE_ENVIRONMENT=Production`
+   - `ASPNETCORE_URLS=http://0.0.0.0:10000`
+   - `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`
+   - `ConnectionStrings__DefaultConnection=<pooled Neon connection string>`
+   - `DATABASE_URL_UNPOOLED=<direct Neon connection string>` (used by `Database__MigrateOnStartup`)
+   - `Jwt__Key`, `AdminUser__*`, and `Cors__AllowedOrigins__0`
+   - The `Storage__*` variables for R2 or Azure Blob (see `backend/.env.example`)
+4. Use `Storage__Provider=R2` with a **private** bucket. Set `Storage__AccessKey`, `Storage__SecretKey`, `Storage__Endpoint`, `Storage__Bucket`, and keep `Storage__Region=auto`. Create the R2 API token with **Object Read & Write** scoped to that bucket; public access and custom domains are not needed because files are streamed by the API. Azure Blob remains supported via `Storage__Provider=AzureBlob`.
+5. Set `Cors__AllowedOrigins__0` to the deployed Cloudflare Pages origin.
+6. Deploy. First boot uses `Database__MigrateOnStartup=true`; set it to `false` after the schema is created.
+7. Verify `https://<your-service>.onrender.com/api/health`, sign in as admin, and configure payment settings/QR.
+
+Both key-value strings and `postgres://` URLs are accepted for `ConnectionStrings__DefaultConnection` and `DATABASE_URL_UNPOOLED`. The API prefers `ConnectionStrings__DefaultConnection`, falls back to `DATABASE_URL`, and uses `DATABASE_URL_UNPOOLED` for migrations when present.
 
 > Render free web services spin down after inactivity, and Neon free databases scale to zero when idle. Expect a cold-start delay on the first request.
 
-### Frontend (Render Static Site)
+### Frontend (Cloudflare Pages)
 
-`render.yaml` provisions this static site automatically. To set it up manually:
+1. In the Cloudflare dashboard, open **Workers & Pages → Create application → Pages → Connect to Git**, and select this repository.
+2. Set:
+   - Project name: `pagevault-web`
+   - Production branch: `main`
+   - Framework preset: **Vite**
+   - Root directory: `frontend`
+   - Build command: `npm run build`
+   - Build output directory: `dist`
+3. Add the build-time environment variables:
+   ```
+   VITE_API_BASE_URL=https://<your-render-service>.onrender.com
+   NODE_VERSION=22
+   ```
+   Use the public API origin with no trailing slash. `NODE_VERSION=22` keeps the build on Node 22.12+ (required by Vite 8); `frontend/.nvmrc` also pins Node 22.
+4. Save and deploy. `frontend/public/_redirects` (`/* /index.html 200`) handles client-side routing.
+5. Add the Cloudflare Pages URL to `Cors__AllowedOrigins__0` and redeploy/restart the API.
 
-1. Create a **Static Site** in Render from this repo and set the **Root Directory** to `frontend`.
-2. Build command: `npm run build`; publish directory: `dist`.
-3. Add `VITE_API_BASE_URL` as a build-time environment variable set to the public API origin (no trailing slash), then deploy.
-4. `frontend/public/_redirects` (`/* /index.html 200`) is copied into `dist` and handles client-side routing on Render.
-5. Add the Render site URL to the API CORS allowlist (`Cors__AllowedOrigins__0`) and redeploy/restart the API.
+### Database migration (Neon direct connection)
+
+The API can apply migrations automatically on boot. To apply them manually, run:
+
+```powershell
+dotnet ef database update --project backend/DigitalProductPlatform.Api.csproj --startup-project backend/DigitalProductPlatform.Api.csproj
+```
+
+The design-time factory reads `ConnectionStrings__DefaultConnection`, then `DATABASE_URL_UNPOOLED`, then `DATABASE_URL` from environment variables or `backend/.env.local`. When `DATABASE_URL_UNPOOLED` is present, the **direct (non-pooled)** Neon URL is used automatically. Set `ConnectionStrings__DefaultConnection` to override it.
+
+Verify the tables in the Neon SQL Editor before testing CRUD operations.
 
 ### Operational notes
 

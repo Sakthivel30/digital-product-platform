@@ -25,6 +25,7 @@ TestResults/
 .env.local
 .env.*.local
 backend/appsettings.Production.json
+backend/appsettings.Local.json
 *.pfx
 *.key
 

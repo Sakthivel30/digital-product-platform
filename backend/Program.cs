@@ -12,9 +12,13 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
-using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
+
+if (builder.Environment.IsDevelopment())
+{
+    builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
+}
 
 builder.WebHost.ConfigureKestrel(options =>
 {
@@ -22,15 +26,45 @@ builder.WebHost.ConfigureKestrel(options =>
     options.Limits.MaxRequestBodySize = 64 * 1024 * 1024;
 });
 
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+var dotEnv = builder.Environment.IsDevelopment()
+    ? DotEnv.Load(Path.Combine(builder.Environment.ContentRootPath, ".env.local"))
+    : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+string? GetSetting(string key)
+{
+    var environmentValue = Environment.GetEnvironmentVariable(key);
+    if (!string.IsNullOrWhiteSpace(environmentValue))
+    {
+        return environmentValue;
+    }
+
+    return dotEnv.TryGetValue(key, out var fileValue) && !string.IsNullOrWhiteSpace(fileValue)
+        ? fileValue
+        : null;
+}
+
+var localSettingsPath = Path.Combine(builder.Environment.ContentRootPath, "appsettings.Local.json");
+var hasLocalSettings = File.Exists(localSettingsPath);
+var localConnectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+
+var connectionString = GetSetting("ConnectionStrings__DefaultConnection")
+    ?? (hasLocalSettings ? localConnectionString : null)
+    ?? GetSetting("DATABASE_URL")
+    ?? localConnectionString;
 if (string.IsNullOrWhiteSpace(connectionString))
 {
     throw new InvalidOperationException(
-        "ConnectionStrings:DefaultConnection is not configured. " +
-        "Set the ConnectionStrings__DefaultConnection environment variable.");
+        "No database connection is configured. " +
+        "Set ConnectionStrings__DefaultConnection or DATABASE_URL.");
 }
 
-connectionString = NormalizePostgresConnectionString(connectionString);
+connectionString = PostgresConnectionString.Normalize(connectionString);
+
+var migrationConnectionString = GetSetting("DATABASE_URL_UNPOOLED");
+if (!string.IsNullOrWhiteSpace(migrationConnectionString))
+{
+    migrationConnectionString = PostgresConnectionString.Normalize(migrationConnectionString);
+}
 
 var jwtSettings = builder.Configuration.GetSection("Jwt").Get<JwtSettings>() ?? new JwtSettings();
 if (string.IsNullOrWhiteSpace(jwtSettings.Key) || Encoding.UTF8.GetByteCount(jwtSettings.Key) < 32)
@@ -283,7 +317,19 @@ await using (var scope = app.Services.CreateAsyncScope())
 
     if (migrateOnStartup && db.Database.IsRelational())
     {
-        await db.Database.MigrateAsync();
+        if (!string.IsNullOrWhiteSpace(migrationConnectionString))
+        {
+            var migrationOptions = new DbContextOptionsBuilder<AppDbContext>()
+                .UseNpgsql(migrationConnectionString, npgsql => npgsql.EnableRetryOnFailure(3))
+                .Options;
+
+            await using var migrationDb = new AppDbContext(migrationOptions);
+            await migrationDb.Database.MigrateAsync();
+        }
+        else
+        {
+            await db.Database.MigrateAsync();
+        }
     }
 
     var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Startup");
@@ -291,27 +337,6 @@ await using (var scope = app.Services.CreateAsyncScope())
 }
 
 app.Run();
-
-static string NormalizePostgresConnectionString(string value)
-{
-    if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
-        (uri.Scheme != "postgres" && uri.Scheme != "postgresql"))
-    {
-        return value;
-    }
-
-    var credentials = uri.UserInfo.Split(':', 2);
-    var builder = new NpgsqlConnectionStringBuilder
-    {
-        Host = uri.Host,
-        Port = uri.Port > 0 ? uri.Port : 5432,
-        Database = Uri.UnescapeDataString(uri.AbsolutePath.Trim('/')),
-        Username = Uri.UnescapeDataString(credentials[0]),
-        Password = credentials.Length > 1 ? Uri.UnescapeDataString(credentials[1]) : string.Empty
-    };
-
-    return builder.ConnectionString;
-}
 
 public partial class Program
 {
