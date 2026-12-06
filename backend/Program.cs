@@ -125,7 +125,12 @@ builder.Services.AddScoped<IAdminService, AdminService>();
 
 builder.Services.AddCors(options =>
 {
-    var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
+    var allowedOrigins = (builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>())
+        .Where(o => !string.IsNullOrWhiteSpace(o))
+        .Select(o => o.Trim().TrimEnd('/'))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToArray();
+
     options.AddPolicy("Frontend", policy =>
     {
         policy.AllowAnyHeader()
@@ -134,7 +139,7 @@ builder.Services.AddCors(options =>
 
         if (allowedOrigins.Length > 0)
         {
-            policy.WithOrigins(allowedOrigins.Where(o => !string.IsNullOrWhiteSpace(o)).ToArray());
+            policy.WithOrigins(allowedOrigins);
         }
     });
 });
@@ -292,13 +297,14 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+app.UseCors("Frontend");
+
 if (app.Environment.IsProduction())
 {
     app.UseHsts();
     app.UseHttpsRedirection();
 }
 
-app.UseCors("Frontend");
 app.UseAuthentication();
 app.UseAuthorization();
 
