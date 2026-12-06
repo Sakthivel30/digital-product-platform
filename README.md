@@ -71,7 +71,7 @@ DigitalProductPlatform/
 │  ├─ src/layouts/                Public, auth, customer dashboard, admin layouts
 │  ├─ src/pages/                  Storefront, checkout, payment, dashboard, admin
 │  ├─ src/services/               Axios API client and typed service modules
-│  └─ public/_redirects           SPA rewrite for Cloudflare Pages
+│  └─ wrangler.jsonc              Cloudflare Workers static assets & SPA routing
 ├─ Dockerfile                     Multi-stage .NET 10 image for Render
 ├─ .dockerignore                  Docker build context exclusions
 ├─ .github/workflows/ci.yml
@@ -368,7 +368,7 @@ Both key-value strings and `postgres://` URLs are accepted for `ConnectionString
    NODE_VERSION=22
    ```
    Use the public API origin with no trailing slash. `NODE_VERSION=22` keeps the build on Node 22.12+ (required by Vite 8); `frontend/.nvmrc` also pins Node 22.
-4. Save and deploy. `frontend/public/_redirects` (`/* /index.html 200`) handles client-side routing.
+4. Save and deploy. Cloudflare Pages serves `/index.html` automatically for SPA routes when no `404.html` is present (and [frontend/wrangler.jsonc](frontend/wrangler.jsonc) handles SPA routing if deploying as a Cloudflare Worker).
 5. Add the Cloudflare Pages URL to `Cors__AllowedOrigins__0` and redeploy/restart the API.
 
 ### Database migration (Neon direct connection)
