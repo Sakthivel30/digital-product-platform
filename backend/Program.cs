@@ -308,6 +308,16 @@ if (rateLimitingEnabled)
 }
 
 app.MapControllers();
+
+app.MapGet("/", () =>
+    Results.Ok(new
+    {
+        message = "Digi Product API is running!",
+        status = "Healthy"
+    }));
+
+app.MapGet("/health", () => Results.Ok(new { status = "Healthy" }));
+
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok", utc = DateTime.UtcNow }));
 
 await using (var scope = app.Services.CreateAsyncScope())
