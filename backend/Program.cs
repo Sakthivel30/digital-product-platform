@@ -125,7 +125,15 @@ builder.Services.AddScoped<IAdminService, AdminService>();
 
 builder.Services.AddCors(options =>
 {
-    var allowedOrigins = (builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>())
+    var corsSection = builder.Configuration.GetSection("Cors:AllowedOrigins");
+    var configuredOrigins = corsSection.Get<string[]>() ?? Array.Empty<string>();
+    var scalarOrigins = corsSection.Value;
+
+    var allowedOrigins = configuredOrigins
+        .Concat(string.IsNullOrWhiteSpace(scalarOrigins)
+            ? Array.Empty<string>()
+            : scalarOrigins.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        .Append("https://digital-product-platform.sakthivelrider003.workers.dev")
         .Where(o => !string.IsNullOrWhiteSpace(o))
         .Select(o => o.Trim().TrimEnd('/'))
         .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -133,14 +141,10 @@ builder.Services.AddCors(options =>
 
     options.AddPolicy("Frontend", policy =>
     {
-        policy.AllowAnyHeader()
+        policy.WithOrigins(allowedOrigins)
+            .AllowAnyHeader()
             .AllowAnyMethod()
             .WithExposedHeaders("Content-Disposition");
-
-        if (allowedOrigins.Length > 0)
-        {
-            policy.WithOrigins(allowedOrigins);
-        }
     });
 });
 
@@ -297,6 +301,7 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+app.UseRouting();
 app.UseCors("Frontend");
 
 if (app.Environment.IsProduction())
