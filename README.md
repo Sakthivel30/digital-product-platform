@@ -201,7 +201,7 @@ Production values should come from environment variables (double underscores for
 | `DATABASE_URL_UNPOOLED` | Optional direct Neon URL used for migrations |
 | `Jwt__Key` | JWT signing key; use a long random secret |
 | `Jwt__Issuer`, `Jwt__Audience`, `Jwt__ExpiryMinutes` | Token settings (defaults are fine) |
-| `AdminUser__Email`, `AdminUser__Password`, `AdminUser__Name` | Admin seeded only if the email does not already exist |
+| `AdminUser__Email`, `AdminUser__Password`, `AdminUser__Name` | Admin account upserted on boot: created if missing, promoted to the Admin role, and synced to the configured password |
 | `Cors__AllowedOrigins__0`, `...__1` | Frontend origins allowed by CORS |
 | `Storage__Provider` | `Local`, `AzureBlob`, or `R2` |
 | `Storage__LocalRoot` | Private local storage root (local provider) |
@@ -216,7 +216,7 @@ Production values should come from environment variables (double underscores for
 
 Notes:
 - Set `Database__MigrateOnStartup=true` for the first production deployment (or run migrations separately) and consider turning it off for regular boots.
-- Changing `AdminUser__Password` after the admin account exists does not update the stored password.
+- The configured admin credentials are authoritative: on each boot the account is promoted to Admin and reset to `AdminUser__Password` if it no longer matches.
 - The admin settings page is the source of truth for UPI ID, instructions, and QR image.
 - Uploaded files are never served from a public folder.
 
@@ -388,4 +388,4 @@ Verify the tables in the Neon SQL Editor before testing CRUD operations.
 - Manual UPI verification is intentional. There is no automatic payment confirmation, refund automation, or email notification.
 - Keep the private PDF container private. Never add public CDN routes to uploaded guides.
 - Back up the PostgreSQL database and the PDF storage independently; database backups do not include uploaded files.
-- Rotate the JWT key to invalidate all sessions. Existing admin passwords are not changed by configuration updates.
+- Rotate the JWT key to invalidate all sessions. The configured admin account is re-synced to `AdminUser__Password` on boot.

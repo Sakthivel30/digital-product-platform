@@ -33,8 +33,8 @@ public static class DbSeeder
 
         if (!string.IsNullOrWhiteSpace(adminEmail) && !string.IsNullOrWhiteSpace(adminPassword))
         {
-            var adminExists = await db.Users.AnyAsync(u => u.Email == adminEmail, ct);
-            if (!adminExists)
+            var admin = await db.Users.FirstOrDefaultAsync(u => u.Email == adminEmail, ct);
+            if (admin is null)
             {
                 db.Users.Add(new User
                 {
@@ -48,6 +48,43 @@ public static class DbSeeder
                 });
                 await db.SaveChangesAsync(ct);
                 logger.LogInformation("Seeded administrator account {Email}.", adminEmail);
+            }
+            else
+            {
+                var updated = false;
+
+                if (admin.Role != UserRole.Admin)
+                {
+                    admin.Role = UserRole.Admin;
+                    updated = true;
+                }
+
+                if (!admin.IsActive)
+                {
+                    admin.IsActive = true;
+                    updated = true;
+                }
+
+                if (string.IsNullOrWhiteSpace(admin.Name))
+                {
+                    admin.Name = adminName;
+                    updated = true;
+                }
+
+                if (!PasswordMatches(admin.PasswordHash, adminPassword))
+                {
+                    admin.PasswordHash = BCrypt.Net.BCrypt.HashPassword(adminPassword, workFactor: 12);
+                    updated = true;
+                }
+
+                if (updated)
+                {
+                    admin.UpdatedAt = DateTime.UtcNow;
+                    await db.SaveChangesAsync(ct);
+                    logger.LogInformation(
+                        "Updated administrator account {Email} to the configured Admin role and credentials.",
+                        adminEmail);
+                }
             }
         }
         else
@@ -69,6 +106,18 @@ public static class DbSeeder
                 UpdatedAt = DateTime.UtcNow
             });
             await db.SaveChangesAsync(ct);
+        }
+    }
+
+    private static bool PasswordMatches(string passwordHash, string password)
+    {
+        try
+        {
+            return BCrypt.Net.BCrypt.Verify(password, passwordHash);
+        }
+        catch (BCrypt.Net.SaltParseException)
+        {
+            return false;
         }
     }
 }
